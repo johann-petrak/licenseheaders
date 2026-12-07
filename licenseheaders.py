@@ -170,7 +170,7 @@ TYPE_SETTINGS = {
         "lineCommentStartPattern": None,
         "lineCommentEndPattern": None,
         "headerStartLine": "<!--\n",
-        "headerEndLine": "-->\n",
+        "headerEndLine": "-->\n\n",
         "headerLinePrefix": "",
         "headerLineSuffix": None
     },
@@ -954,22 +954,26 @@ def main():
                                 have_license = finfo["haveLicense"]
                                 ftype = finfo["type"]
                                 skip = finfo["skip"]
+                                header_end_line = type_settings[ftype]["headerEndLine"] or ""
+                                markdown_separator = ftype == "markdown" and header_end_line.endswith("\n\n")
                                 if head_start is not None and head_end is not None and have_license:
                                     LOGGER.debug("Replacing header in file {}".format(file))
-                                    # first write the lines before the header
                                     fw.writelines(lines[0:head_start])
-                                    #  now write the new header from the template lines
-                                    fw.writelines(for_type(template_lines, ftype, type_settings))
-                                    #  now write the rest of the lines
-                                    fw.writelines(lines[head_end + 1:])
+                                    body_start = head_end + 1
                                 else:
                                     LOGGER.debug("Adding header to file {}, skip={}".format(file, skip))
                                     fw.writelines(lines[0:skip])
-                                    fw.writelines(for_type(template_lines, ftype, type_settings))
-                                    if head_start is not None and not have_license:
-                                        # There is some header, but not license - add an empty line
-                                        fw.write("\n")
-                                    fw.writelines(lines[skip:])
+                                    body_start = skip
+                                fw.writelines(for_type(template_lines, ftype, type_settings))
+                                if markdown_separator:
+                                    # The Markdown profile already emits a separator: replace
+                                    # an existing blank line so repeated runs don't accumulate them.
+                                    if body_start < len(lines) and lines[body_start] == "\n":
+                                        body_start += 1
+                                elif head_start is not None and not have_license:
+                                    # There is some header, but not a license header.
+                                    fw.write("\n")
+                                fw.writelines(lines[body_start:])
                         # TODO: optionally remove backup if all worked well?
                 else:
                     # no template lines, just update the line with the year, if we found a year
